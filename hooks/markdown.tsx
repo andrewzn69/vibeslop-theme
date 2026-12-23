@@ -62,7 +62,7 @@ function isClosingFence(line: string, marker: string) {
 
 function diffLines(body: string[]) {
 	const lines: DiffLine[] = []
-	let afterRemoval = false
+	let unpairedRemovals = 0
 	let oldNext = 1
 	let newNext = 1
 
@@ -77,16 +77,17 @@ function diffLines(body: string[]) {
 			lines.push({ kind: 'hunk', text: line })
 			oldNext = Number(oldStart)
 			newNext = Number(newStart)
-			afterRemoval = false
+			unpairedRemovals = 0
 		} else if (line.startsWith('-')) {
 			lines.push({ kind: 'removed', text: line.slice(1), number: oldNext++ })
-			afterRemoval = true
+			unpairedRemovals++
 		} else if (line.startsWith('+')) {
-			lines.push({ kind: afterRemoval ? 'changed' : 'added', text: line.slice(1), number: newNext++ })
+			lines.push({ kind: unpairedRemovals ? 'changed' : 'added', text: line.slice(1), number: newNext++ })
+			unpairedRemovals = Math.max(unpairedRemovals - 1, 0)
 		} else {
 			lines.push({ kind: 'context', text: line.startsWith(' ') ? line.slice(1) : line, number: newNext++ })
 			oldNext++
-			afterRemoval = false
+			unpairedRemovals = 0
 		}
 	}
 

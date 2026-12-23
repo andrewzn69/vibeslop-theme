@@ -132,6 +132,17 @@ test('added line right after a removed one shows as changed', WITH_COLORS, async
 	await ui.unmount()
 })
 
+test('added lines past removed ones show as added', WITH_COLORS, async ($, on) => {
+	const ui = await mountReply($, on, '```diff\n-a = 1;\n+a = 2;\n+b = 3;\n```')
+
+	expect(await barColors(ui)).toEqual([
+		markup.deleted.default,
+		markup.changed.default,
+		markup.inserted.default,
+	])
+	await ui.unmount()
+})
+
 test('every diff line is code in fence language', WITH_COLORS, async ($, on) => {
 	const ui = await mountReply($, on, '```diff-nix\n {\n-  x = 1;\n+  x = 2;\n }\n```')
 	const blocks = await ui.findAll({ type: 'Code' })

@@ -51,7 +51,7 @@ const CONTINUATION = /^\s{2,}\S/
 const NESTED_BLOCK = /^(\s*([-*+]|\d+[.)])\s| {0,3}#{1,6}\s|\s*(`{3}|~{3}))/
 const BLOCK_START = /^(\s*(`{3}|~{3}|\||>|([-*+]|\d+[.)])\s)| {0,3}#{1,6}\s)/
 const DIFF_FENCE = /^diff(?:-(\S+))?$/
-const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/
+const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/
 const FILE_HEADER = /^(diff --git |index [0-9a-f]|--- (a\/|\/dev\/null)|\+\+\+ (b\/|\/dev\/null))/
 
 function isClosingFence(line: string, marker: string) {
@@ -63,26 +63,29 @@ function isClosingFence(line: string, marker: string) {
 function diffLines(body: string[]) {
 	const lines: DiffLine[] = []
 	let afterRemoval = false
-	let next = 1
+	let oldNext = 1
+	let newNext = 1
 
 	for (const line of body) {
 		if (FILE_HEADER.test(line)) {
 			continue
 		}
 
-		const [, start] = line.match(HUNK_HEADER) ?? []
+		const [, oldStart, newStart] = line.match(HUNK_HEADER) ?? []
 
-		if (start !== undefined) {
+		if (oldStart !== undefined && newStart !== undefined) {
 			lines.push({ kind: 'hunk', text: line })
-			next = Number(start)
+			oldNext = Number(oldStart)
+			newNext = Number(newStart)
 			afterRemoval = false
 		} else if (line.startsWith('-')) {
-			lines.push({ kind: 'removed', text: line.slice(1) })
+			lines.push({ kind: 'removed', text: line.slice(1), number: oldNext++ })
 			afterRemoval = true
 		} else if (line.startsWith('+')) {
-			lines.push({ kind: afterRemoval ? 'changed' : 'added', text: line.slice(1), number: next++ })
+			lines.push({ kind: afterRemoval ? 'changed' : 'added', text: line.slice(1), number: newNext++ })
 		} else {
-			lines.push({ kind: 'context', text: line.startsWith(' ') ? line.slice(1) : line, number: next++ })
+			lines.push({ kind: 'context', text: line.startsWith(' ') ? line.slice(1) : line, number: newNext++ })
+			oldNext++
 			afterRemoval = false
 		}
 	}
@@ -265,7 +268,7 @@ export function renderMarkdown(
 				diff ? (
 					renderDiff(body, diff[1], elements, colors)
 				) : (
-					<Code source={body.join('\n')} language={language || undefined} startLine={1} />
+					<Code source={body.join('\n')} language={language || undefined} />
 				),
 			)
 			continue

@@ -107,12 +107,12 @@ test('quote with a list gets a frame', WITH_COLORS, async ($, on) => {
 	await ui.unmount()
 })
 
-test('backtick and tilde fences draw as numbered code', WITH_COLORS, async ($, on) => {
+test('backtick and tilde fences draw as code without numbers', WITH_COLORS, async ($, on) => {
 	const ui = await mountReply($, on, '```ts\nconst a = 1\n```\n\n~~~\n# not a heading\n~~~')
 	const blocks = await ui.findAll({ type: 'Code' })
 
 	expect(blocks.map(block => block.props.source)).toEqual(['const a = 1', '# not a heading'])
-	expect(blocks.map(block => block.props.startLine)).toEqual([1, 1])
+	expect(blocks.map(block => block.props.startLine)).toEqual([undefined, undefined])
 	expect(blocks[0]?.props.language).toBe('ts')
 	expect(await ui.find({ type: 'Text', text: 'not a heading' })).toBeUndefined()
 	await ui.unmount()
@@ -145,14 +145,14 @@ test('every diff line is code in fence language', WITH_COLORS, async ($, on) => 
 	await ui.unmount()
 })
 
-test('removed lines get no number', WITH_COLORS, async ($, on) => {
+test('removed line gets its old number', WITH_COLORS, async ($, on) => {
 	const ui = await mountReply($, on, '```diff\n kept\n-old\n+new\n kept\n```')
 
-	expect(await lineNumbers(ui)).toEqual(['1', '2', '3'])
+	expect(await lineNumbers(ui)).toEqual(['1', '2', '2', '3'])
 	await ui.unmount()
 })
 
-test('hunk line sets first number and git headers stay hidden', WITH_COLORS, async ($, on) => {
+test('hunk line sets first numbers and git headers stay hidden', WITH_COLORS, async ($, on) => {
 	const ui = await mountReply(
 		$,
 		on,
@@ -161,7 +161,7 @@ test('hunk line sets first number and git headers stay hidden', WITH_COLORS, asy
 	const hunk = await ui.find({ type: 'Text', text: '@@ -10,2 +12,2 @@' })
 
 	expect(hunk?.props.color).toBe(GUTTER)
-	expect(await lineNumbers(ui)).toEqual(['12', '13'])
+	expect(await lineNumbers(ui)).toEqual(['12', '11', '13'])
 	expect(await ui.find({ type: 'Text', text: 'a/x' })).toBeUndefined()
 	await ui.unmount()
 })

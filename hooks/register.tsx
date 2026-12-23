@@ -1,14 +1,22 @@
 import type { EngineInterface, PromptOrigin, Register } from 'claude-code'
 
+import { renderMarkdown, type MarkdownColors } from './markdown'
+
+type Role = { default: string }
+
 type ColorPair = {
-	background: { default: string }
-	foreground: { default: string }
+	background: Role
+	foreground: Role
 }
 
 type ThemeColors = {
 	ui: {
+		border: { normal: Role }
 		chrome: { normal: ColorPair }
 		highlight: { text: { active: ColorPair } }
+	}
+	syntax: {
+		markup: Record<'bold' | 'heading' | 'italic' | 'link' | 'list' | 'quote' | 'raw', Role>
 	}
 }
 
@@ -20,6 +28,22 @@ function themeColors($: EngineInterface) {
 		.then(text => JSON.parse(text))
 
 	return colors
+}
+
+function markdownColors({ ui, syntax }: ThemeColors): MarkdownColors {
+	const { markup } = syntax
+
+	return {
+		text: ui.chrome.normal.foreground.default,
+		code: markup.raw.default,
+		bold: markup.bold.default,
+		italic: markup.italic.default,
+		heading: markup.heading.default,
+		link: markup.link.default,
+		list: markup.list.default,
+		quote: markup.quote.default,
+		rule: ui.border.normal.default,
+	}
 }
 
 const isTypedByUser = (origin: PromptOrigin) =>
@@ -51,12 +75,21 @@ export const register: Register = on => {
 			return next(e)
 		}
 
-		const { ui } = await themeColors($)
-		const { Box } = $.ui.resolve(e)
+		const theme = await themeColors($)
+		const elements = $.ui.resolve(e)
+		const { Box } = elements
+		const body = e.props.isSummary
+			? await next(e)
+			: renderMarkdown(e.props.text, elements, markdownColors(theme))
 
 		return (
-			<Box backgroundColor={ui.chrome.normal.background.default}>
-				{await next(e)}
+			<Box
+				backgroundColor={theme.ui.chrome.normal.background.default}
+				paddingX={2}
+				paddingY={1}
+				marginTop={1}
+			>
+				{body}
 			</Box>
 		)
 	})

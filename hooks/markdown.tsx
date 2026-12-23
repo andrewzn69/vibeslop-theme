@@ -1,10 +1,5 @@
 import type { ElementTable, RenderElement, RenderNode } from 'claude-code'
 
-type LineColors = {
-	bar: string
-	background: string
-}
-
 export type MarkdownColors = {
 	text: string
 	code: string
@@ -15,8 +10,8 @@ export type MarkdownColors = {
 	list: string
 	quote: string
 	rule: string
-	hunk: string
-	diff: Record<'added' | 'removed' | 'changed', LineColors>
+	gutter: string
+	diff: Record<'added' | 'removed' | 'changed', string>
 }
 
 type TerminalElements = ElementTable<'terminal'>
@@ -24,6 +19,7 @@ type TerminalElements = ElementTable<'terminal'>
 type DiffLine = {
 	kind: 'added' | 'removed' | 'changed' | 'context' | 'hunk'
 	text: string
+	number?: number
 }
 
 const RULE_WIDTH = 40
@@ -55,7 +51,7 @@ const CONTINUATION = /^\s{2,}\S/
 const NESTED_BLOCK = /^(\s*([-*+]|\d+[.)])\s| {0,3}#{1,6}\s|\s*(`{3}|~{3}))/
 const BLOCK_START = /^(\s*(`{3}|~{3}|\||>|([-*+]|\d+[.)])\s)| {0,3}#{1,6}\s)/
 const DIFF_FENCE = /^diff(?:-(\S+))?$/
-const HUNK_HEADER = /^@@ /
+const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/
 const FILE_HEADER = /^(diff --git |index [0-9a-f]|--- (a\/|\/dev\/null)|\+\+\+ (b\/|\/dev\/null))/
 
 function isClosingFence(line: string, marker: string) {
@@ -67,22 +63,26 @@ function isClosingFence(line: string, marker: string) {
 function diffLines(body: string[]) {
 	const lines: DiffLine[] = []
 	let afterRemoval = false
+	let next = 1
 
 	for (const line of body) {
 		if (FILE_HEADER.test(line)) {
 			continue
 		}
 
-		if (HUNK_HEADER.test(line)) {
+		const [, start] = line.match(HUNK_HEADER) ?? []
+
+		if (start !== undefined) {
 			lines.push({ kind: 'hunk', text: line })
+			next = Number(start)
 			afterRemoval = false
 		} else if (line.startsWith('-')) {
 			lines.push({ kind: 'removed', text: line.slice(1) })
 			afterRemoval = true
 		} else if (line.startsWith('+')) {
-			lines.push({ kind: afterRemoval ? 'changed' : 'added', text: line.slice(1) })
+			lines.push({ kind: afterRemoval ? 'changed' : 'added', text: line.slice(1), number: next++ })
 		} else {
-			lines.push({ kind: 'context', text: line.startsWith(' ') ? line.slice(1) : line })
+			lines.push({ kind: 'context', text: line.startsWith(' ') ? line.slice(1) : line, number: next++ })
 			afterRemoval = false
 		}
 	}
@@ -194,51 +194,34 @@ function renderDiff(
 	colors: MarkdownColors,
 ) {
 	const { Box, Code, Text } = elements
-	const rows: RenderElement[] = []
-	let context: string[] = []
+	const lines = diffLines(body)
+	const width = lines.reduce((widest, { number }) => Math.max(widest, String(number ?? '').length), 0)
 
-	const flushContext = () => {
-		if (context.length) {
-			rows.push(
-				<Box key={`c${rows.length}`} paddingLeft={2}>
-					<Code source={context.join('\n')} language={language} />
-				</Box>,
-			)
-			context = []
-		}
-	}
-
-	for (const { kind, text } of diffLines(body)) {
-		if (kind === 'context') {
-			context.push(text)
-			continue
-		}
-
-		flushContext()
-
-		if (kind === 'hunk') {
-			rows.push(
-				<Text key={`h${rows.length}`} color={colors.hunk}>
-					{text}
-				</Text>,
-			)
-			continue
-		}
-
-		const { bar, background } = colors.diff[kind]
-		rows.push(
-			<Box key={`l${rows.length}`} flexDirection="row" backgroundColor={background}>
-				<Text color={bar}>▌</Text>
-				<Box paddingLeft={1} flexGrow={1} flexShrink={1}>
-					<Text color={colors.text}>{text}</Text>
-				</Box>
-			</Box>,
-		)
-	}
-
-	flushContext()
-
-	return <Box flexDirection="column">{rows}</Box>
+	return (
+		<Box flexDirection="column">
+			{lines.map(({ kind, text, number }, index) =>
+				kind === 'hunk' ? (
+					<Text key={`d${index}`} color={colors.gutter}>
+						{text}
+					</Text>
+				) : (
+					<Box key={`d${index}`} flexDirection="row">
+						<Box flexShrink={0}>
+							<Text color={colors.gutter}>{`${String(number ?? '').padStart(width)} `}</Text>
+						</Box>
+						<Box width={2} flexShrink={0}>
+							<Text color={kind === 'context' ? colors.gutter : colors.diff[kind]}>
+								{kind === 'context' ? ' ' : '▌'}
+							</Text>
+						</Box>
+						<Box flexGrow={1} flexShrink={1}>
+							<Code source={text || ' '} language={language} />
+						</Box>
+					</Box>
+				),
+			)}
+		</Box>
+	)
 }
 
 export function renderMarkdown(
@@ -282,7 +265,7 @@ export function renderMarkdown(
 				diff ? (
 					renderDiff(body, diff[1], elements, colors)
 				) : (
-					<Code source={body.join('\n')} language={language || undefined} />
+					<Code source={body.join('\n')} language={language || undefined} startLine={1} />
 				),
 			)
 			continue

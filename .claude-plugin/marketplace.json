@@ -1,0 +1,5 @@
+{
+	"name": "vibeslop-theme",
+	"owner": { "name": "Ondřej Zeman" },
+	"plugins": [{ "name": "vibeslop-theme", "source": "./" }]
+}

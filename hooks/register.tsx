@@ -22,9 +22,9 @@ type ThemeColors = {
 
 let colors: Promise<ThemeColors> | undefined
 
-function themeColors($: EngineInterface) {
+function themeColors($: EngineInterface, file: string) {
 	colors ??= $.fs
-		.read(`${$.plugin.root}/colors.json`)
+		.read(file)
 		.then(text => JSON.parse(text))
 
 	return colors
@@ -49,13 +49,17 @@ function markdownColors({ ui, syntax }: ThemeColors): MarkdownColors {
 const isTypedByUser = (origin: PromptOrigin) =>
 	origin.kind === 'composer' || origin.kind === 'bridge'
 
-export const register: Register = on => {
+export const register: Register = (on, { colors_file: colorsFile }) => {
+	if (typeof colorsFile !== 'string') {
+		throw new Error('colors_file option must be a path')
+	}
+
 	on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
 		if (e.surface !== 'terminal' || !isTypedByUser(e.props.origin)) {
 			return next(e)
 		}
 
-		const { ui } = await themeColors($)
+		const { ui } = await themeColors($, colorsFile)
 		const { Box, Text } = $.ui.resolve(e)
 
 		return (
@@ -75,7 +79,7 @@ export const register: Register = on => {
 			return next(e)
 		}
 
-		const theme = await themeColors($)
+		const theme = await themeColors($, colorsFile)
 		const elements = $.ui.resolve(e)
 		const { Box } = elements
 		const body = e.props.isSummary

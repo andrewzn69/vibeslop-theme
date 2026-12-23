@@ -1,5 +1,13 @@
 {
 	"name": "vibeslop-theme",
 	"version": "0.1.0",
-	"description": "makes vibecoding look like work"
+	"description": "makes vibecoding look like work",
+	"userConfig": {
+		"colors_file": {
+			"type": "string",
+			"title": "Colors file",
+			"description": "Absolute path to colors.json",
+			"required": true
+		}
+	}
 }

@@ -42,11 +42,28 @@ const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/
 const CONTINUATION = /^\s{2,}\S/
 const NESTED_BLOCK = /^(\s*([-*+]|\d+[.)])\s| {0,3}#{1,6}\s|\s*(`{3}|~{3}))/
 const BLOCK_START = /^(\s*(`{3}|~{3}|\||>|([-*+]|\d+[.)])\s)| {0,3}#{1,6}\s)/
+const DIFF_FENCE = /^diff(?:-(\S+))?$/
+const HUNK_HEADER = /^@@ /
 
 function isClosingFence(line: string, marker: string) {
 	const fence = line.trim()
 
 	return fence.length >= marker.length && [...fence].every(char => char === marker[0])
+}
+
+// diff view only draws hunks, a bare block of changed lines gets one header over all of it
+function diffSource(body: string[]) {
+	// empty line is a context line whose leading space got trimmed
+	const lines = body.map(line => line || ' ')
+
+	if (lines.some(line => HUNK_HEADER.test(line))) {
+		return lines.join('\n')
+	}
+
+	const oldCount = lines.filter(line => line.startsWith(' ') || line.startsWith('-')).length
+	const newCount = lines.filter(line => line.startsWith(' ') || line.startsWith('+')).length
+
+	return [`@@ -1,${oldCount} +1,${newCount} @@`, ...lines].join('\n')
 }
 
 function linkNode(token: string, elements: TerminalElements, colors: MarkdownColors, key: string) {
@@ -182,7 +199,14 @@ export function renderMarkdown(
 				i++
 			}
 			i++
-			push(<Code source={body.join('\n')} language={language || undefined} />)
+			const diff = language?.match(DIFF_FENCE)
+			push(
+				diff ? (
+					<Code source={diffSource(body)} format="diff" language={diff[1]} />
+				) : (
+					<Code source={body.join('\n')} language={language || undefined} />
+				),
+			)
 			continue
 		}
 

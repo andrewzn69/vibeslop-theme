@@ -1,5 +1,10 @@
 import type { ElementTable, RenderElement, RenderNode } from 'claude-code'
 
+type LineColors = {
+	bar: string
+	background: string
+}
+
 export type MarkdownColors = {
 	text: string
 	code: string
@@ -10,9 +15,16 @@ export type MarkdownColors = {
 	list: string
 	quote: string
 	rule: string
+	hunk: string
+	diff: Record<'added' | 'removed' | 'changed', LineColors>
 }
 
 type TerminalElements = ElementTable<'terminal'>
+
+type DiffLine = {
+	kind: 'added' | 'removed' | 'changed' | 'context' | 'hunk'
+	text: string
+}
 
 const RULE_WIDTH = 40
 
@@ -44,6 +56,7 @@ const NESTED_BLOCK = /^(\s*([-*+]|\d+[.)])\s| {0,3}#{1,6}\s|\s*(`{3}|~{3}))/
 const BLOCK_START = /^(\s*(`{3}|~{3}|\||>|([-*+]|\d+[.)])\s)| {0,3}#{1,6}\s)/
 const DIFF_FENCE = /^diff(?:-(\S+))?$/
 const HUNK_HEADER = /^@@ /
+const FILE_HEADER = /^(diff --git |index [0-9a-f]|--- (a\/|\/dev\/null)|\+\+\+ (b\/|\/dev\/null))/
 
 function isClosingFence(line: string, marker: string) {
 	const fence = line.trim()
@@ -51,19 +64,30 @@ function isClosingFence(line: string, marker: string) {
 	return fence.length >= marker.length && [...fence].every(char => char === marker[0])
 }
 
-// diff view only draws hunks, a bare block of changed lines gets one header over all of it
-function diffSource(body: string[]) {
-	// empty line is a context line whose leading space got trimmed
-	const lines = body.map(line => line || ' ')
+function diffLines(body: string[]) {
+	const lines: DiffLine[] = []
+	let afterRemoval = false
 
-	if (lines.some(line => HUNK_HEADER.test(line))) {
-		return lines.join('\n')
+	for (const line of body) {
+		if (FILE_HEADER.test(line)) {
+			continue
+		}
+
+		if (HUNK_HEADER.test(line)) {
+			lines.push({ kind: 'hunk', text: line })
+			afterRemoval = false
+		} else if (line.startsWith('-')) {
+			lines.push({ kind: 'removed', text: line.slice(1) })
+			afterRemoval = true
+		} else if (line.startsWith('+')) {
+			lines.push({ kind: afterRemoval ? 'changed' : 'added', text: line.slice(1) })
+		} else {
+			lines.push({ kind: 'context', text: line.startsWith(' ') ? line.slice(1) : line })
+			afterRemoval = false
+		}
 	}
 
-	const oldCount = lines.filter(line => line.startsWith(' ') || line.startsWith('-')).length
-	const newCount = lines.filter(line => line.startsWith(' ') || line.startsWith('+')).length
-
-	return [`@@ -1,${oldCount} +1,${newCount} @@`, ...lines].join('\n')
+	return lines
 }
 
 function linkNode(token: string, elements: TerminalElements, colors: MarkdownColors, key: string) {
@@ -163,6 +187,60 @@ function renderQuote(quoted: string[], elements: TerminalElements, colors: Markd
 	)
 }
 
+function renderDiff(
+	body: string[],
+	language: string | undefined,
+	elements: TerminalElements,
+	colors: MarkdownColors,
+) {
+	const { Box, Code, Text } = elements
+	const rows: RenderElement[] = []
+	let context: string[] = []
+
+	const flushContext = () => {
+		if (context.length) {
+			rows.push(
+				<Box key={`c${rows.length}`} paddingLeft={2}>
+					<Code source={context.join('\n')} language={language} />
+				</Box>,
+			)
+			context = []
+		}
+	}
+
+	for (const { kind, text } of diffLines(body)) {
+		if (kind === 'context') {
+			context.push(text)
+			continue
+		}
+
+		flushContext()
+
+		if (kind === 'hunk') {
+			rows.push(
+				<Text key={`h${rows.length}`} color={colors.hunk}>
+					{text}
+				</Text>,
+			)
+			continue
+		}
+
+		const { bar, background } = colors.diff[kind]
+		rows.push(
+			<Box key={`l${rows.length}`} flexDirection="row" backgroundColor={background}>
+				<Text color={bar}>▌</Text>
+				<Box paddingLeft={1} flexGrow={1} flexShrink={1}>
+					<Text color={colors.text}>{text}</Text>
+				</Box>
+			</Box>,
+		)
+	}
+
+	flushContext()
+
+	return <Box flexDirection="column">{rows}</Box>
+}
+
 export function renderMarkdown(
 	source: string,
 	elements: TerminalElements,
@@ -202,7 +280,7 @@ export function renderMarkdown(
 			const diff = language?.match(DIFF_FENCE)
 			push(
 				diff ? (
-					<Code source={diffSource(body)} format="diff" language={diff[1]} />
+					renderDiff(body, diff[1], elements, colors)
 				) : (
 					<Code source={body.join('\n')} language={language || undefined} />
 				),

@@ -10,13 +10,27 @@ type ColorPair = {
 }
 
 type ThemeColors = {
+	palette: Record<'green' | 'red' | 'yellow', { dim: Role }>
 	ui: {
 		border: { normal: Role }
 		chrome: { normal: ColorPair }
+		gutter: { foreground: Role }
 		highlight: { text: { active: ColorPair } }
 	}
 	syntax: {
-		markup: Record<'bold' | 'heading' | 'italic' | 'link' | 'list' | 'quote' | 'raw', Role>
+		markup: Record<
+			| 'bold'
+			| 'changed'
+			| 'deleted'
+			| 'heading'
+			| 'inserted'
+			| 'italic'
+			| 'link'
+			| 'list'
+			| 'quote'
+			| 'raw',
+			Role
+		>
 	}
 }
 
@@ -30,7 +44,7 @@ function themeColors($: EngineInterface, file: string) {
 	return colors
 }
 
-function markdownColors({ ui, syntax }: ThemeColors): MarkdownColors {
+function markdownColors({ palette, ui, syntax }: ThemeColors): MarkdownColors {
 	const { markup } = syntax
 
 	return {
@@ -43,6 +57,12 @@ function markdownColors({ ui, syntax }: ThemeColors): MarkdownColors {
 		list: markup.list.default,
 		quote: markup.quote.default,
 		rule: ui.border.normal.default,
+		hunk: ui.gutter.foreground.default,
+		diff: {
+			added: { bar: markup.inserted.default, background: palette.green.dim.default },
+			removed: { bar: markup.deleted.default, background: palette.red.dim.default },
+			changed: { bar: markup.changed.default, background: palette.yellow.dim.default },
+		},
 	}
 }
 

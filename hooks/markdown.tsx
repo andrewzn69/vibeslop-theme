@@ -62,9 +62,22 @@ function isClosingFence(line: string, marker: string) {
 
 function diffLines(body: string[]) {
 	const lines: DiffLine[] = []
-	let unpairedRemovals = 0
+	let removed: DiffLine[] = []
+	let added: DiffLine[] = []
 	let oldNext = 1
 	let newNext = 1
+
+	const flush = () => {
+		const edits = Math.min(removed.length, added.length)
+
+		lines.push(
+			...added.slice(0, edits).map(line => ({ ...line, kind: 'changed' as const })),
+			...removed.slice(edits),
+			...added.slice(edits),
+		)
+		removed = []
+		added = []
+	}
 
 	for (const line of body) {
 		if (FILE_HEADER.test(line)) {
@@ -74,22 +87,25 @@ function diffLines(body: string[]) {
 		const [, oldStart, newStart] = line.match(HUNK_HEADER) ?? []
 
 		if (oldStart !== undefined && newStart !== undefined) {
+			flush()
 			lines.push({ kind: 'hunk', text: line })
 			oldNext = Number(oldStart)
 			newNext = Number(newStart)
-			unpairedRemovals = 0
 		} else if (line.startsWith('-')) {
-			lines.push({ kind: 'removed', text: line.slice(1), number: oldNext++ })
-			unpairedRemovals++
+			if (added.length) {
+				flush()
+			}
+			removed.push({ kind: 'removed', text: line.slice(1), number: oldNext++ })
 		} else if (line.startsWith('+')) {
-			lines.push({ kind: unpairedRemovals ? 'changed' : 'added', text: line.slice(1), number: newNext++ })
-			unpairedRemovals = Math.max(unpairedRemovals - 1, 0)
+			added.push({ kind: 'added', text: line.slice(1), number: newNext++ })
 		} else {
+			flush()
 			lines.push({ kind: 'context', text: line.startsWith(' ') ? line.slice(1) : line, number: newNext++ })
 			oldNext++
-			unpairedRemovals = 0
 		}
 	}
+
+	flush()
 
 	return lines
 }

@@ -54,6 +54,12 @@ async function barColors(ui: Reply) {
 	return bars.map(bar => bar.props.color)
 }
 
+async function codeLines(ui: Reply) {
+	const blocks = await ui.findAll({ type: 'Code' })
+
+	return blocks.map(block => block.props.source)
+}
+
 async function lineNumbers(ui: Reply) {
 	const gutters = await ui.findAll({ type: 'Text', text: /^ *\d+ $/ })
 
@@ -125,21 +131,26 @@ test('added and removed lines get a bar', WITH_COLORS, async ($, on) => {
 	await ui.unmount()
 })
 
-test('added line right after a removed one shows as changed', WITH_COLORS, async ($, on) => {
+test('edited line shows only its new text as changed', WITH_COLORS, async ($, on) => {
 	const ui = await mountReply($, on, '```diff\n-a = 1;\n+a = 2;\n```')
 
-	expect(await barColors(ui)).toEqual([markup.deleted.default, markup.changed.default])
+	expect(await barColors(ui)).toEqual([markup.changed.default])
+	expect(await codeLines(ui)).toEqual(['a = 2;'])
 	await ui.unmount()
 })
 
 test('added lines past removed ones show as added', WITH_COLORS, async ($, on) => {
 	const ui = await mountReply($, on, '```diff\n-a = 1;\n+a = 2;\n+b = 3;\n```')
 
-	expect(await barColors(ui)).toEqual([
-		markup.deleted.default,
-		markup.changed.default,
-		markup.inserted.default,
-	])
+	expect(await barColors(ui)).toEqual([markup.changed.default, markup.inserted.default])
+	await ui.unmount()
+})
+
+test('removed lines past added ones show as removed', WITH_COLORS, async ($, on) => {
+	const ui = await mountReply($, on, '```diff\n-a = 1;\n-b = 2;\n+a = 3;\n```')
+
+	expect(await barColors(ui)).toEqual([markup.changed.default, markup.deleted.default])
+	expect(await codeLines(ui)).toEqual(['a = 3;', 'b = 2;'])
 	await ui.unmount()
 })
 
@@ -149,7 +160,6 @@ test('every diff line is code in fence language', WITH_COLORS, async ($, on) => 
 
 	expect(blocks.map(block => [block.props.source, block.props.language])).toEqual([
 		['{', 'nix'],
-		['  x = 1;', 'nix'],
 		['  x = 2;', 'nix'],
 		['}', 'nix'],
 	])
@@ -157,7 +167,7 @@ test('every diff line is code in fence language', WITH_COLORS, async ($, on) => 
 })
 
 test('removed line gets its old number', WITH_COLORS, async ($, on) => {
-	const ui = await mountReply($, on, '```diff\n kept\n-old\n+new\n kept\n```')
+	const ui = await mountReply($, on, '```diff\n kept\n-old\n kept\n+new\n```')
 
 	expect(await lineNumbers(ui)).toEqual(['1', '2', '2', '3'])
 	await ui.unmount()
@@ -167,7 +177,7 @@ test('hunk line sets first numbers and git headers stay hidden', WITH_COLORS, as
 	const ui = await mountReply(
 		$,
 		on,
-		'```diff\ndiff --git a/x b/x\nindex 1a2b..3c4d 100644\n--- a/x\n+++ b/x\n@@ -10,2 +12,2 @@\n kept\n-a\n+b\n```',
+		'```diff\ndiff --git a/x b/x\nindex 1a2b..3c4d 100644\n--- a/x\n+++ b/x\n@@ -10,2 +12,2 @@\n kept\n-a\n kept\n```',
 	)
 	const hunk = await ui.find({ type: 'Text', text: '@@ -10,2 +12,2 @@' })
 

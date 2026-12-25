@@ -30,6 +30,7 @@ const COLORS = {
 
 const { markup } = COLORS.syntax
 const TEXT = COLORS.ui.chrome.normal.foreground.default
+const BACKGROUND = COLORS.ui.chrome.normal.background.default
 const GUTTER = COLORS.ui.gutter.foreground.default
 const WITH_COLORS = { options: { colors_file: COLORS_FILE } }
 
@@ -65,6 +66,15 @@ async function lineNumbers(ui: Reply) {
 
 	return gutters.map(gutter => gutter.text.trim())
 }
+
+test('message box stretches its content', WITH_COLORS, async ($, on) => {
+	const ui = await mountReply($, on, '```yaml\na: 1\n```')
+	const boxes = await ui.findAll({ type: 'Box' })
+	const message = boxes.find(box => box.props.backgroundColor === BACKGROUND)
+
+	expect(message?.props.flexDirection).toBe('column')
+	await ui.unmount()
+})
 
 test('heading draws bold in heading color', WITH_COLORS, async ($, on) => {
 	const ui = await mountReply($, on, '# Title\n\nbody')

@@ -105,12 +105,14 @@ export const register: Register = (on, { colors_file: colorsFile }) => {
 			? await next(e)
 			: renderMarkdown(e.props.text, elements, markdownColors(theme))
 
+		// column stretches body, code blocks don't use full width in a row
 		return (
 			<Box
 				backgroundColor={theme.ui.chrome.normal.background.default}
 				paddingX={2}
 				paddingY={1}
 				marginTop={1}
+				flexDirection="column"
 			>
 				{body}
 			</Box>

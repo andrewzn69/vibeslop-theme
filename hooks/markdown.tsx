@@ -285,7 +285,8 @@ export function renderMarkdown(
 				diff ? (
 					renderDiff(body, diff[1], elements, colors)
 				) : (
-					<Code source={body.join('\n')} language={language || undefined} />
+					// Code leaves out empty lines, a space keeps them
+					<Code source={body.map(line => line || ' ').join('\n')} language={language || undefined} />
 				),
 			)
 			continue

@@ -124,6 +124,13 @@ test('backtick and tilde fences draw as code without numbers', WITH_COLORS, asyn
 	await ui.unmount()
 })
 
+test('empty lines in a code block get a space', WITH_COLORS, async ($, on) => {
+	const ui = await mountReply($, on, '```yaml\na: 1\n\nb: 2\n```')
+
+	expect(await codeLines(ui)).toEqual(['a: 1\n \nb: 2'])
+	await ui.unmount()
+})
+
 test('added and removed lines get a bar', WITH_COLORS, async ($, on) => {
 	const ui = await mountReply($, on, '```diff\n-old line\n kept line\n+new line\n```')
 
